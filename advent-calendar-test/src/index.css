@@ -22,6 +22,27 @@
 
   --radius-door: 11px;
 
+  --ease-pop: cubic-bezier(0.3, 1.7, 0.5, 1);
+
+  /* A small hop now and then, so opened doors feel alive without a mouse. */
+  --animate-hop: hop 9s ease-in-out infinite;
+  @keyframes hop {
+    0%,
+    91%,
+    100% {
+      transform: none;
+    }
+    93% {
+      transform: translateY(1px) scale(1.06, 0.9);
+    }
+    95.5% {
+      transform: translateY(-4px) rotate(-9deg) scale(1.04);
+    }
+    98% {
+      transform: translateY(0.5px) rotate(4deg) scale(1.03, 0.95);
+    }
+  }
+
   --shadow-raised: inset 0 1px 0 var(--color-line), 0 1px 2px rgb(0 0 0 / 0.22);
 }
 
@@ -55,7 +76,7 @@
   gap: 5px;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   grid-template-rows: 70px;
-  grid-auto-rows: clamp(54px, (100dvh - 290px) / 6, 66px);
+  grid-auto-rows: clamp(54px, (100dvh - 306px) / 6, 63px);
   grid-template-areas:
     "info info info info info"
     "d1 d2 d2 d3 d4"
@@ -69,7 +90,7 @@
     gap: 6px;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     grid-template-rows: none;
-    grid-auto-rows: clamp(72px, 12vh, 96px);
+    grid-auto-rows: clamp(72px, (100dvh - 224px) / 5, 96px);
     grid-template-areas:
       "info info info d1 d2 d2 d3"
       "d4 d5 d6 d7 d8 d9 d10"

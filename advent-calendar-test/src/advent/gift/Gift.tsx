@@ -11,8 +11,8 @@ export const CATCH_TIME = 0.46;
 const LID_UP = 0.3;
 
 interface GiftProps {
-  /** Box width in px. */
-  size: number;
+  /** Box width in px. Follows the font size around it when left out. */
+  size?: number;
   /** Start with the lid up, swallow the collapsing calendar, then snap shut. */
   catching?: boolean;
 }

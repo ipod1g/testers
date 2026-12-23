@@ -5,6 +5,7 @@ import { type DayGift, HERO_DAY } from "./days";
 import { doorSkin, type DoorStatus } from "./doorSkin";
 import { Flurry, HeroDust } from "./Dust";
 import { MeltFilter } from "./MeltFilter";
+import { rand } from "./random";
 
 interface DoorProps {
   day: number;
@@ -62,7 +63,15 @@ export const Door = memo(function Door(props: DoorProps) {
       style={{ gridArea: `d${day}` }}
     >
       {leafState !== "closed" && (
-        <Inside ref={link} day={day} gift={gift} hero={hero} fresh={leafState === "melting"} />
+        <Inside
+          ref={link}
+          day={day}
+          gift={gift}
+          hero={hero}
+          fresh={leafState === "melting"}
+          visible={visible}
+          delay={delay}
+        />
       )}
 
       {leafState !== "gone" && (
@@ -147,53 +156,82 @@ interface InsideProps {
   hero: boolean;
   /** Just opened, as opposed to opened on an earlier visit. */
   fresh: boolean;
+  visible: boolean;
+  delay: number;
 }
 
-function Inside({ ref, day, gift, hero, fresh }: InsideProps) {
+function Inside({ ref, day, gift, hero, fresh, visible, delay }: InsideProps) {
   // Decided once: the flurry should outlive the melt.
   const [celebrate] = useState(fresh);
   const Icon = gift.icon;
-  const slide = "col-start-1 row-start-1 transition duration-200";
+  const slide = "col-start-1 row-start-1 transition duration-300 ease-pop";
+  // The icon pops in as the door melts, or in the same ripple as the closed doors.
+  const popDelay = celebrate ? 0.3 : delay + 0.1;
 
   return (
-    <a
+    <motion.a
       ref={ref}
       href={gift.href}
       target="_blank"
       rel="noreferrer"
       aria-label={`Day ${day}: ${gift.title}`}
-      className="group absolute inset-0 flex flex-col justify-between overflow-hidden rounded-door bg-well p-2 pt-[9px] md:p-3 md:pt-[11px] shadow-[inset_0_0_0_1px_var(--color-line)] transition-colors hover:bg-card"
+      whileTap={{ scale: 0.95 }}
+      transition={{ type: "spring", stiffness: 600, damping: 22 }}
+      className="group absolute inset-0 overflow-hidden rounded-door bg-well shadow-[inset_0_0_0_1px_var(--color-line)]"
     >
-      <span className="flex items-start justify-between">
-        <span
-          className={`leading-none font-medium tracking-[-0.035em] text-muted ${hero ? "text-[30px] md:text-[40px]" : "text-[19px] md:text-[22px]"}`}
-        >
-          {day}
-        </span>
-        <span
-          className={`-mt-[3px] -mr-1 grid place-items-center bg-raised shadow-raised ${
-            hero
-              ? "size-9 rounded-xl md:size-11"
-              : "size-7 rounded-lg @max-[5.25rem]:absolute @max-[5.25rem]:right-2.5 @max-[5.25rem]:bottom-1.5 @max-[5.25rem]:size-6"
-          }`}
-        >
-          <Icon
-            size={hero ? 22 : 15}
-            className={`${slide} group-hover:translate-x-1.5 group-hover:-translate-y-1.5 group-hover:opacity-0`}
-          />
-          <ArrowUpRight
-            size={hero ? 24 : 16}
-            className={`${slide} -translate-x-1.5 translate-y-1.5 opacity-0 group-hover:translate-0 group-hover:opacity-100`}
-          />
-        </span>
-      </span>
-      <span
-        // Too narrow for words: the number and the icon have to do.
-        className={`leading-tight font-medium tracking-tight @max-[5.25rem]:hidden ${hero ? "text-sm md:text-base" : "text-[11.5px] max-md:truncate md:text-[12.5px]"}`}
+      <span className="absolute inset-0 bg-radial-[at_100%_0%] from-ribbon-light/35 to-transparent to-75% opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100" />
+      <motion.span
+        className="absolute inset-0 flex flex-col justify-between p-2 pt-[9px] md:p-3 md:pt-[11px]"
+        initial={celebrate ? false : { opacity: 0, y: 5 }}
+        animate={visible ? { opacity: 1, y: 0 } : undefined}
+        transition={{ delay, duration: 0.35, ease: "easeOut" }}
       >
-        {gift.title}
-      </span>
+        <span className="flex items-start justify-between">
+          <span
+            className={`leading-none font-medium tracking-[-0.035em] text-muted transition-colors duration-300 group-hover:text-paper ${hero ? "text-[30px] md:text-[40px]" : "text-[19px] md:text-[22px]"}`}
+          >
+            {day}
+          </span>
+          <motion.span
+            className={
+              hero
+                ? "-mt-[3px] -mr-1"
+                : "-mt-[3px] -mr-1 @max-[5.25rem]:absolute @max-[5.25rem]:right-2.5 @max-[5.25rem]:bottom-1.5"
+            }
+            initial={{ scale: 0, rotate: -40 }}
+            animate={visible ? { scale: 1, rotate: 0 } : undefined}
+            transition={{ type: "spring", stiffness: 420, damping: 15, delay: popDelay }}
+          >
+            <span
+              className={`grid place-items-center overflow-hidden bg-raised shadow-raised transition duration-300 ease-pop group-hover:scale-112 group-hover:-rotate-6 group-hover:bg-ribbon group-active:bg-ribbon ${
+                hero ? "size-9 rounded-xl md:size-11" : "size-7 rounded-lg @max-[5.25rem]:size-6"
+              }`}
+            >
+              <span
+                className={`${slide} group-hover:translate-x-3 group-hover:-translate-y-3 group-hover:opacity-0`}
+              >
+                <Icon
+                  size={hero ? 22 : 15}
+                  className="motion-safe:animate-hop"
+                  // Scattered, so the doors take turns.
+                  style={{ animationDelay: `${rand(day) * -9}s` }}
+                />
+              </span>
+              <ArrowUpRight
+                size={hero ? 24 : 16}
+                className={`${slide} -translate-x-3 translate-y-3 opacity-0 group-hover:translate-0 group-hover:opacity-100`}
+              />
+            </span>
+          </motion.span>
+        </span>
+        <span
+          // Too narrow for words: the number and the icon have to do.
+          className={`leading-tight font-medium tracking-tight transition-transform duration-300 ease-pop group-hover:translate-x-0.5 @max-[5.25rem]:hidden ${hero ? "text-sm md:text-base" : "text-[11.5px] max-md:truncate md:text-[12.5px]"}`}
+        >
+          {gift.title}
+        </span>
+      </motion.span>
       {celebrate && <Flurry seed={day} />}
-    </a>
+    </motion.a>
   );
 }

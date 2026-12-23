@@ -163,7 +163,7 @@ export function CalendarDialog(props: CalendarDialogProps) {
         transition={{ duration: 0.25, ease: "easeOut" }}
       >
         <div
-          className="flex min-h-full items-center justify-center p-2 md:p-6"
+          className="flex min-h-full items-center justify-center p-2 min-[381px]:p-4"
           onClick={(e) => {
             if (!ready) finishIntro();
             else if (e.target === e.currentTarget) onClose();

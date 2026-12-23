@@ -19,7 +19,7 @@ export function Countdown({ getNow, nextAt, nudge, showGift }: CountdownProps) {
       : "Every door is open";
 
   return (
-    <div className="flex size-full items-center justify-between overflow-hidden rounded-door bg-raised pl-4 shadow-raised">
+    <div className="flex size-full items-center justify-between overflow-hidden rounded-door bg-raised pl-3.5 shadow-raised md:pl-4">
       <div>
         <div className="relative h-[17px] text-[13px] text-muted" aria-live="polite">
           <AnimatePresence mode="popLayout" initial={false}>
@@ -35,7 +35,7 @@ export function Countdown({ getNow, nextAt, nudge, showGift }: CountdownProps) {
             </motion.p>
           </AnimatePresence>
         </div>
-        <div className="mt-1.5 flex items-baseline gap-[9px] text-[13px] text-muted">
+        <div className="mt-1.5 flex items-baseline gap-2.5 text-[13px] leading-none md:gap-3 text-muted">
           {nextAt ? (
             <Clock target={nextAt} getNow={getNow} />
           ) : (
@@ -46,12 +46,12 @@ export function Countdown({ getNow, nextAt, nudge, showGift }: CountdownProps) {
         </div>
       </div>
       <motion.div
-        className="mr-14"
+        className="mr-11 max-md:text-[26px] md:mr-14 md:text-[34px]"
         initial={{ opacity: 0, scale: 0.7 }}
         animate={showGift ? { opacity: 1, scale: 1 } : undefined}
         transition={{ type: "spring", stiffness: 260, damping: 18 }}
       >
-        <Gift size={34} />
+        <Gift />
       </motion.div>
     </div>
   );
@@ -59,8 +59,8 @@ export function Countdown({ getNow, nextAt, nudge, showGift }: CountdownProps) {
 
 function Clock({ target, getNow }: { target: Date; getNow?: GetNow }) {
   return split(useSecondsUntil(target, getNow)).map(([value, unit]) => (
-    <span key={unit}>
-      <span className="text-[28px] leading-none font-medium tracking-[-0.03em] text-paper tabular-nums">
+    <span key={unit} className="inline-flex items-baseline gap-[3px]">
+      <span className="text-2xl leading-none font-medium tracking-[-0.01em] text-paper tabular-nums md:text-[28px]">
         {String(value).padStart(2, "0")}
       </span>
       {unit}
