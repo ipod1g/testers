@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { LAST_DAY } from "./days";
 
 export interface Season {
@@ -16,8 +16,7 @@ export function getSeason(now: Date): Season {
   // January still shows the calendar that just finished.
   const year = month === 0 ? now.getFullYear() - 1 : now.getFullYear();
   const inDecember = month === 11;
-  const unlocked =
-    month === 0 ? LAST_DAY : inDecember ? Math.min(now.getDate(), LAST_DAY) : 0;
+  const unlocked = month === 0 ? LAST_DAY : inDecember ? Math.min(now.getDate(), LAST_DAY) : 0;
 
   return {
     year,
@@ -27,14 +26,23 @@ export function getSeason(now: Date): Season {
   };
 }
 
+export type GetNow = () => Date;
 const realNow = () => new Date();
 
-/** The current time, ticking every second. Pass a stable `getNow` to fake it. */
-export function useNow(getNow: () => Date = realNow) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-  return getNow();
+function everySecond(tick: () => void) {
+  const id = setInterval(tick, 1000);
+  return () => clearInterval(id);
+}
+
+/** The current season. Only renders when the date changes, not every second. */
+export function useSeason(getNow: GetNow = realNow): Season {
+  const date = useSyncExternalStore(everySecond, () => getNow().toDateString());
+  return useMemo(() => getSeason(new Date(date)), [date]);
+}
+
+/** Whole seconds left until `target`. Renders every second, so keep it in a small component. */
+export function useSecondsUntil(target: Date, getNow: GetNow = realNow) {
+  return useSyncExternalStore(everySecond, () =>
+    Math.max(0, Math.ceil((target.getTime() - getNow().getTime()) / 1000)),
+  );
 }

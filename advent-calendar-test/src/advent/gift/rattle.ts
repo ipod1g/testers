@@ -10,7 +10,7 @@ const RATTLE_AT = 1.06;
 /** The last landing sinks straight into a crouch... */
 const INHALE_AT = 1.57;
 /** ...where the box strains to hold itself together, until it can't. */
-const STRAIN_AT = 1.61;
+const STRAIN_AT = 1.6;
 export const BURST_AT = 1.88;
 
 /**
@@ -95,27 +95,24 @@ export function joltAt(time: number): Jolt {
   const force = INTENSITY * (1 - inhale);
   const flicker = 0.85 + 0.15 * Math.sin(time * 31) * Math.sin(time * 17);
 
-  // The final vibration: tight and fast, and both grow until the burst.
+  // The final vibration. It speeds up from 11 to 15 shakes a second and no
+  // further: a 60 Hz screen needs four frames to draw a shake, and anything
+  // faster looks like dropped frames. All parts share one beat, so the box
+  // trembles as a single object.
   const strain = ramp(time, STRAIN_AT, BURST_AT);
   const held = Math.max(0, time - STRAIN_AT);
-  const shiver = INTENSITY * Math.min(1, held / 0.03) * (0.35 + 0.65 * strain);
-  const phase = held * (85 + 110 * held);
+  const shiver = INTENSITY * Math.min(1, held / 0.03) * (0.5 + 0.5 * strain);
+  const beat = held * (70 + 45 * held);
   return {
-    x: x * force + 0.032 * shiver * Math.sin(phase),
+    x: x * force + 0.028 * shiver * Math.sin(beat),
     hop: hop * force,
-    tilt: tilt * force + 2.3 * shiver * Math.sin(phase * 0.83 + 0.6),
+    tilt: tilt * force + 2.3 * shiver * Math.sin(beat),
     // The box swells as the pressure pushes back.
-    squash:
-      clamp(1 + squash * force, 0.7, 1.25) -
-      0.24 * inhale +
-      0.12 * strain ** 2 +
-      0.025 * shiver * Math.sin(phase * 1.2),
+    squash: clamp(1 + squash * force, 0.7, 1.25) - 0.24 * inhale + 0.12 * strain ** 2,
     // The lid is forced up bit by bit, and the light gets out.
-    lid: Math.min(
-      lid * force + 0.055 * strain + 0.035 * shiver * Math.abs(Math.sin(phase * 0.6)),
-      0.12,
-    ),
-    lidTilt: lidTilt * force + 3 * shiver * Math.sin(phase * 0.9 + 2),
+    lid: Math.min(lid * force + 0.055 * strain + 0.015 * shiver * (1 - Math.cos(beat)), 0.12),
+    // Loose, so it swings a little behind the box.
+    lidTilt: lidTilt * force - 3 * shiver * Math.sin(beat - 0.9),
     zoom: 0.16 * pressure ** 2 + 0.07 * strain ** 2,
     // Exactly 1 at the burst, to match the colour of the shards.
     charge: Math.max(pressure * flicker, inhale),

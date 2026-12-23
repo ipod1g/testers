@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Gift } from "./gift/Gift";
+import { type GetNow, useSecondsUntil } from "./season";
 
 interface CountdownProps {
-  now: Date;
+  getNow?: GetNow;
   nextAt: Date | null;
   /** The visitor just tried a locked door. */
   nudge: boolean;
@@ -10,7 +11,7 @@ interface CountdownProps {
   showGift: boolean;
 }
 
-export function Countdown({ now, nextAt, nudge, showGift }: CountdownProps) {
+export function Countdown({ getNow, nextAt, nudge, showGift }: CountdownProps) {
   const label = nudge
     ? "This door isn't open yet."
     : nextAt
@@ -36,14 +37,7 @@ export function Countdown({ now, nextAt, nudge, showGift }: CountdownProps) {
         </div>
         <div className="mt-1.5 flex items-baseline gap-[9px] text-[13px] text-muted">
           {nextAt ? (
-            split(nextAt.getTime() - now.getTime()).map(([value, unit]) => (
-              <span key={unit}>
-                <span className="text-[28px] leading-none font-medium tracking-[-0.03em] text-paper tabular-nums">
-                  {String(value).padStart(2, "0")}
-                </span>
-                {unit}
-              </span>
-            ))
+            <Clock target={nextAt} getNow={getNow} />
           ) : (
             <span className="text-[22px] leading-7 font-medium tracking-tight text-paper">
               Merry Christmas
@@ -63,8 +57,18 @@ export function Countdown({ now, nextAt, nudge, showGift }: CountdownProps) {
   );
 }
 
-function split(ms: number): [number, string][] {
-  const total = Math.max(0, Math.ceil(ms / 1000));
+function Clock({ target, getNow }: { target: Date; getNow?: GetNow }) {
+  return split(useSecondsUntil(target, getNow)).map(([value, unit]) => (
+    <span key={unit}>
+      <span className="text-[28px] leading-none font-medium tracking-[-0.03em] text-paper tabular-nums">
+        {String(value).padStart(2, "0")}
+      </span>
+      {unit}
+    </span>
+  ));
+}
+
+function split(total: number): [number, string][] {
   const days = Math.floor(total / 86400);
   const hours = Math.floor(total / 3600) % 24;
   const minutes = Math.floor(total / 60) % 60;

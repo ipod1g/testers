@@ -4,7 +4,7 @@ import { CalendarDialog } from "./CalendarDialog";
 import { LAST_DAY } from "./days";
 import { Gift } from "./gift/Gift";
 import type { GiftOrigin } from "./gift/UnwrapStage";
-import { getSeason, useNow } from "./season";
+import { type GetNow, useSeason } from "./season";
 import { useStored } from "./storage";
 
 const GIFT_SIZE = 54;
@@ -12,13 +12,12 @@ const GIFT_SIZE = 54;
 interface AdventCalendarProps {
   title?: string;
   /** Override the clock, for previews and tests. Must be a stable function. */
-  getNow?: () => Date;
+  getNow?: GetNow;
 }
 
 /** A gift in the corner of the page that unwraps into an advent calendar. */
 export function AdventCalendar({ title = "Advent Calendar", getNow }: AdventCalendarProps) {
-  const now = useNow(getNow);
-  const season = getSeason(now);
+  const season = useSeason(getNow);
   const anchor = useRef<HTMLSpanElement>(null);
   const [origin, setOrigin] = useState<GiftOrigin | null>(null);
   // From the first close on, the gift comes back by catching the calendar.
@@ -80,7 +79,7 @@ export function AdventCalendar({ title = "Advent Calendar", getNow }: AdventCale
           <CalendarDialog
             key="calendar"
             title={`${title} ${season.year}`}
-            now={now}
+            getNow={getNow}
             season={season}
             origin={origin}
             skipIntro={skipIntro}

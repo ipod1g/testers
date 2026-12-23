@@ -1,5 +1,15 @@
-import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
-import { useEffect, useEffectEvent, useState } from "react";
+import {
+  animate,
+  cubicBezier,
+  easeInOut,
+  easeOut,
+  motion,
+  type MotionValue,
+  useMotionValue,
+  useMotionValueEvent,
+  useTransform,
+} from "motion/react";
+import { memo, useEffect, useEffectEvent, useState } from "react";
 import { doorSkin } from "../doorSkin";
 import { rand, randBetween } from "../random";
 import { LIT, PERSPECTIVE, type Pose, REST_TURN, SHARD, type Shard, SHARDS } from "./geometry";
@@ -29,21 +39,28 @@ export interface GiftOrigin {
 
 interface UnwrapStageProps {
   origin: GiftOrigin;
-  /** Slots to fill. Null while the gift is still wrapped. */
+  /** Where the shards will land. Null until the doors have been measured. */
   slots: Slot[] | null;
-  /** The ribbon is off: time to measure the slots and pass them in. */
+  /** The box just blew open. */
   onBurst: () => void;
   /** Every shard has landed. */
   onLanded: () => void;
 }
 
-const LANDING_MS = 1220;
+/** Seconds from the burst until every shard is home. */
+const LANDING = 1.22;
 
 /**
  * The opening act: the gift flies to the middle of the screen, unties itself,
  * and its walls break into 24 shards that land as the calendar's doors.
+ *
+ * The shards and sparks are mounted from the start, hidden, and follow the
+ * `flown` clock. Creating them at the burst would freeze the page for a few
+ * frames at the worst possible moment. Memoised for the same reason: the
+ * countdown behind it renders every second.
  */
-export function UnwrapStage({ origin, slots, onBurst, onLanded }: UnwrapStageProps) {
+export const UnwrapStage = memo(function UnwrapStage(props: UnwrapStageProps) {
+  const { origin, slots, onBurst, onLanded } = props;
   const rig = useGiftRig();
   const flight = useMotionValue(0);
   const squash = useMotionValue(1);
@@ -62,20 +79,26 @@ export function UnwrapStage({ origin, slots, onBurst, onLanded }: UnwrapStagePro
     size: Math.min(230, window.innerWidth * 0.42, window.innerHeight * 0.32),
   }));
 
-  const mix = (from: number, to: number) => (p: number) => from + (to - from) * p;
-  const flightX = useTransform(flight, mix(origin.x - stage.centerX, 0));
+  const between = (from: number, to: number) => (p: number) => mix(from, to, p);
+  const flightX = useTransform(flight, between(origin.x - stage.centerX, 0));
   const flightY = useTransform(
     flight,
     // Arc over the straight line, so it feels tossed rather than slid.
-    (p) => mix(origin.y - stage.centerY, 0)(p) - Math.sin(p * Math.PI) * 50,
+    (p) => between(origin.y - stage.centerY, 0)(p) - Math.sin(p * Math.PI) * 50,
   );
-  const flightScale = useTransform(flight, mix(origin.size / stage.size, 1));
+  const flightScale = useTransform(flight, between(origin.size / stage.size, 1));
   const x = useTransform(() => flightX.get() + 16 * quake.get() * Math.sin(quake.get() * 20));
   const y = useTransform(() => flightY.get() + 14 * quake.get() * Math.sin(quake.get() * 15 + 1));
   const scale = useTransform(() => flightScale.get() * (1 + zoom.get()));
 
   const boxX = useTransform(shift, (v) => `${v}em`);
   const boxY = useTransform(hop, (v) => `${-v}em`);
+
+  // Seconds since the burst.
+  const flown = useMotionValue(0);
+  const boxVisibility = useTransform(flown, (t) => (t > 0 ? "hidden" : "visible"));
+  const debrisVisibility = useTransform(flown, (t) => (t > 0 ? "visible" : "hidden"));
+  const dustOpacity = useTransform(flown, [0, 0.4], [1, 0]);
 
   const clock = useMotionValue(0);
   useMotionValueEvent(clock, "change", (time) => {
@@ -107,36 +130,32 @@ export function UnwrapStage({ origin, slots, onBurst, onLanded }: UnwrapStagePro
       [lidRibbon, [1, 0], { duration: 0.14, ease: "easeIn", at: LID_YANK_AT }],
       [bow, [0, 1], { duration: 0.6, ease: [0.1, 0.6, 0.5, 1], at: BOW_AT }],
     ]);
+    let release: { stop: () => void }[] = [];
     timeline.then(() => {
-      if (!cancelled) burst();
+      if (cancelled) return;
+      // The shards share this box's transform, so it has to be at rest before they land.
+      const settle = { duration: 0.25, ease: "easeOut" } as const;
+      const fallout = animate(flown, [0, LANDING], { duration: LANDING, ease: "linear" });
+      release = [
+        fallout,
+        animate(rig.lid, 1, { duration: 0.7, ease: [0.05, 0.6, 0.3, 1] }),
+        animate(squash, [null, 1.22, 1], { duration: 0.3, ease: "easeOut" }),
+        animate(quake, [1, 0], { duration: 0.45, ease: "easeOut" }),
+        ...[shift, hop, tilt, zoom, rig.lidTilt].map((value) => animate(value, 0, settle)),
+      ];
+      fallout.then(() => {
+        if (!cancelled) landed();
+      });
+      burst();
     });
     return () => {
       cancelled = true;
       timeline.stop();
+      release.forEach((animation) => animation.stop());
     };
     // Motion values are stable, so this runs once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const bursting = slots !== null;
-  useEffect(() => {
-    if (!bursting) return;
-    // The shards share this box's transform, so it has to be at rest before they land.
-    const settle = { duration: 0.25, ease: "easeOut" } as const;
-    const release = [
-      animate(rig.lid, 1, { duration: 0.7, ease: [0.05, 0.6, 0.3, 1] }),
-      animate(squash, [null, 1.22, 1], { duration: 0.3, ease: "easeOut" }),
-      animate(quake, [1, 0], { duration: 0.45, ease: "easeOut" }),
-      ...[shift, hop, tilt, zoom, rig.lidTilt].map((value) => animate(value, 0, settle)),
-    ];
-    const timer = setTimeout(landed, LANDING_MS);
-    return () => {
-      release.forEach((animation) => animation.stop());
-      clearTimeout(timer);
-    };
-    // Motion values are stable, so this runs once per burst.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bursting]);
 
   return (
     <motion.div
@@ -144,10 +163,10 @@ export function UnwrapStage({ origin, slots, onBurst, onLanded }: UnwrapStagePro
       className="absolute top-1/2 left-1/2 size-0"
       style={{ x, y, scale, fontSize: stage.size }}
     >
-      <motion.div animate={{ opacity: bursting ? 0 : 1 }} transition={{ duration: 0.4 }}>
+      <motion.div style={{ opacity: dustOpacity }}>
         <Sparkles count={24} dot={0.02} />
       </motion.div>
-      {bursting && <Flash />}
+      <Flash flown={flown} />
       <motion.div
         className="absolute size-0"
         style={{ x: boxX, y: boxY, rotate: tilt, ...squashStyle }}
@@ -156,23 +175,28 @@ export function UnwrapStage({ origin, slots, onBurst, onLanded }: UnwrapStagePro
           className="absolute size-0 transform-3d"
           style={{ perspective: `${PERSPECTIVE}em`, perspectiveOrigin: "0 0" }}
         >
-          <GiftModel rig={rig} hideBox={bursting} />
-          {slots?.map((slot, i) => (
-            <FlyingShard
-              key={i}
-              shard={SHARDS[i]}
-              slot={{ ...slot, x: slot.x - stage.centerX, y: slot.y - stage.centerY }}
-              unit={stage.size}
-              index={i}
-            />
-          ))}
+          <GiftModel rig={rig} boxVisibility={boxVisibility} />
+          <motion.div className="absolute transform-3d" style={{ visibility: debrisVisibility }}>
+            {slots?.map((slot, i) => (
+              <FlyingShard
+                key={i}
+                shard={SHARDS[i]}
+                slot={{ ...slot, x: slot.x - stage.centerX, y: slot.y - stage.centerY }}
+                unit={stage.size}
+                index={i}
+                flown={flown}
+              />
+            ))}
+          </motion.div>
         </div>
       </motion.div>
       <Puff progress={rig.bow} />
-      {bursting && <Glitter />}
+      <motion.div className="absolute" style={{ visibility: debrisVisibility }}>
+        <Glitter flown={flown} />
+      </motion.div>
     </motion.div>
   );
-}
+});
 
 const toPx = (pose: Pose, unit: number) => ({
   ...pose,
@@ -181,15 +205,27 @@ const toPx = (pose: Pose, unit: number) => ({
   z: pose.z * unit,
 });
 
+/** 0-1 progress of `time` between two moments. */
+const ramp = (time: number, from: number, to: number) =>
+  Math.min(1, Math.max(0, (time - from) / (to - from)));
+const mix = (from: number, to: number, p: number) => from + (to - from) * p;
+
+/** Crack for a frame or two, blow apart, then swoop home. */
+const CRACKED = 0.03;
+const APART = 0.28;
+const blowApart = cubicBezier(0.05, 0.8, 0.4, 1);
+const swoopHome = cubicBezier(0.42, 0, 0.1, 1);
+
 interface FlyingShardProps {
   shard: Shard;
   slot: Slot;
   unit: number;
   index: number;
+  flown: MotionValue<number>;
 }
 
 /** One piece of the box wall on its way to becoming a door. */
-function FlyingShard({ shard, slot, unit, index }: FlyingShardProps) {
+function FlyingShard({ shard, slot, unit, index, flown }: FlyingShardProps) {
   const wall = toPx(shard.wall, unit);
   const burst = toPx(shard.burst, unit);
   // Slightly smaller than its cell, so light shows through the cracks.
@@ -197,19 +233,28 @@ function FlyingShard({ shard, slot, unit, index }: FlyingShardProps) {
   const scaleY = (SHARD.height * unit * 0.9) / slot.height;
   // Finish on the nearest full turn, which looks identical to no rotation.
   const upright = Math.round(wall.rotateY / 360) * 360;
+  const duration = 0.95 + rand(index) * 0.2;
+
+  const transform = useTransform(flown, (t) => {
+    const out = blowApart(ramp(t, CRACKED, APART));
+    const home = swoopHome(ramp(t, APART, duration));
+    const path = (from: number, via: number, to: number) => mix(mix(from, via, out), to, home);
+    // Scale must apply before the rotation, or tilted shards would shear.
+    return [
+      `translate3d(${path(wall.x, burst.x, slot.x)}px, ${path(wall.y, burst.y, slot.y)}px, ${path(wall.z, burst.z, 0)}px)`,
+      `rotateX(${path(wall.rotateX, burst.rotateX, 0)}deg)`,
+      `rotateY(${path(wall.rotateY, burst.rotateY, upright)}deg)`,
+      `rotateZ(${path(0, burst.rotateZ, 0)}deg)`,
+      `scale(${mix(scaleX, 1, home)}, ${mix(scaleY, 1, home)})`,
+    ].join(" ");
+  });
+  const paperOpacity = useTransform(flown, [duration * 0.5, duration * 0.9], [1, 0], {
+    ease: easeInOut,
+  });
 
   // The lit wall as one flat colour, to match GiftModel's Wall without its layers.
   const lit = `color-mix(in srgb, var(--color-spark) ${LIT.glow * 100}%, var(--color-box))`;
   const paper = `color-mix(in srgb, #0c0820 ${shard.shade * LIT.shade * 100}%, ${lit})`;
-
-  const duration = 0.95 + rand(index) * 0.2;
-  // Crack for a frame or two, blow apart, then swoop home.
-  const transition = {
-    duration,
-    times: [0, 0.03 / duration, 0.28 / duration, 1],
-    ease: ["linear", [0.05, 0.8, 0.4, 1], [0.42, 0, 0.1, 1]] as const,
-  };
-  const path = (from: number, via: number, to: number) => [from, from, via, to];
 
   return (
     <motion.div
@@ -219,82 +264,70 @@ function FlyingShard({ shard, slot, unit, index }: FlyingShardProps) {
         height: slot.height,
         left: -slot.width / 2,
         top: -slot.height / 2,
+        transform,
       }}
-      // Scale must apply before the rotation, or tilted shards would shear.
-      transformTemplate={({ x, y, z, rotateX, rotateY, rotateZ, scaleX, scaleY }) =>
-        `translate3d(${x}, ${y}, ${z}) rotateX(${rotateX}) rotateY(${rotateY}) rotateZ(${rotateZ}) scale(${scaleX}, ${scaleY})`
-      }
-      initial={{ ...wall, scaleX, scaleY }}
-      animate={{
-        x: path(wall.x, burst.x, slot.x),
-        y: path(wall.y, burst.y, slot.y),
-        z: path(wall.z, burst.z, 0),
-        rotateX: path(wall.rotateX, burst.rotateX, 0),
-        rotateY: path(wall.rotateY, burst.rotateY, upright),
-        rotateZ: path(0, burst.rotateZ, 0),
-        scaleX: path(scaleX, scaleX, 1),
-        scaleY: path(scaleY, scaleY, 1),
-      }}
-      transition={{ ...transition, ease: [...transition.ease] }}
     >
       <motion.div
         className="absolute inset-0"
-        style={{ background: paper }}
-        // The last keyframe has to sit at 1, or the browser fades back to the start value.
-        animate={{ opacity: [1, 1, 0, 0] }}
-        transition={{ duration, times: [0, 0.5, 0.9, 1], ease: "easeInOut" }}
+        style={{ background: paper, opacity: paperOpacity }}
       />
-      {slot.lightsUp && (
-        <motion.div
-          className={`absolute inset-0 rounded-door ${doorSkin("today")}`}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: LANDING_MS / 1000 - 0.32, duration: 0.3, ease: "easeOut" }}
-        />
-      )}
+      {slot.lightsUp && <TodayLight flown={flown} />}
     </motion.div>
   );
 }
 
-function Flash() {
+/** Turns a landed shard into today's bright door. */
+function TodayLight({ flown }: { flown: MotionValue<number> }) {
+  const opacity = useTransform(flown, [LANDING - 0.32, LANDING - 0.02], [0, 1], { ease: easeOut });
   return (
     <motion.div
-      className="absolute -top-[1.5em] -left-[1.5em] size-[3em] rounded-full bg-radial from-white via-spark/45 via-30% to-transparent to-70%"
-      initial={{ scale: 0.3, opacity: 0 }}
-      animate={{ scale: [0.3, 0.9, 1.9], opacity: [0, 0.9, 0] }}
-      transition={{ duration: 0.7, times: [0, 0.12, 1], ease: "easeOut" }}
+      className={`absolute inset-0 rounded-door ${doorSkin("today")}`}
+      style={{ opacity }}
     />
   );
 }
 
-function Glitter() {
-  return Array.from({ length: 64 }, (_, i) => {
-    const angle = rand(i + 200) * Math.PI * 2;
-    const reach = randBetween(i + 260, 0.5, 2.6);
-    const size = randBetween(i + 320, 0.014, 0.034);
-    const x = Math.cos(angle) * reach;
-    const y = Math.sin(angle) * reach * 0.8 - 0.35;
-    return (
-      <motion.span
-        key={i}
+function Flash({ flown }: { flown: MotionValue<number> }) {
+  const scale = useTransform(flown, [0, 0.08, 0.7], [0.3, 0.9, 1.9], { ease: easeOut });
+  const opacity = useTransform(flown, [0, 0.08, 0.7], [0, 0.9, 0], { ease: easeOut });
+  return (
+    <motion.div
+      className="absolute -top-[1.5em] -left-[1.5em] size-[3em] rounded-full bg-radial from-white via-spark/45 via-30% to-transparent to-70%"
+      style={{ scale, opacity }}
+    />
+  );
+}
+
+function Glitter({ flown }: { flown: MotionValue<number> }) {
+  return Array.from({ length: 64 }, (_, i) => <Glint key={i} seed={i} flown={flown} />);
+}
+
+function Glint({ seed, flown }: { seed: number; flown: MotionValue<number> }) {
+  const angle = rand(seed + 200) * Math.PI * 2;
+  const reach = randBetween(seed + 260, 0.5, 2.6);
+  const size = randBetween(seed + 320, 0.014, 0.034);
+  const life = randBetween(seed + 380, 0.6, 1.1);
+  const x = Math.cos(angle) * reach;
+  const y = Math.sin(angle) * reach * 0.8 - 0.35;
+
+  // Shoots out, then drifts down as it fades.
+  const transform = useTransform(flown, (t) => {
+    const out = easeOut(ramp(t, 0, life * 0.4));
+    const fall = easeOut(ramp(t, life * 0.4, life));
+    return `translate(${x * (out + 0.1 * fall)}em, ${y * out + 0.4 * fall}em)`;
+  });
+  const opacity = useTransform(flown, [life * 0.4, life], [1, 0], { ease: easeOut });
+
+  return (
+    <motion.span className="absolute" style={{ transform, opacity }}>
+      <span
         className="absolute rounded-full"
         style={{
           width: `${size}em`,
           height: `${size}em`,
-          background: i % 3 ? "var(--color-spark)" : "#fff",
-        }}
-        initial={{ x: "0em", y: "0em", opacity: 0 }}
-        animate={{
-          x: ["0em", `${x}em`, `${x * 1.1}em`],
-          y: ["0em", `${y}em`, `${y + 0.4}em`],
-          opacity: [1, 1, 0],
-        }}
-        transition={{
-          duration: randBetween(i + 380, 0.6, 1.1),
-          times: [0, 0.4, 1],
-          ease: "easeOut",
+          background: seed % 3 ? "var(--color-spark)" : "#fff",
         }}
       />
-    );
-  });
+    </motion.span>
+  );
 }

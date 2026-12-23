@@ -1,5 +1,5 @@
 import { motion, useIsPresent, useReducedMotion, type Variant } from "motion/react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Countdown } from "./Countdown";
 import { GIFTS, HERO_DAY } from "./days";
 import { Door } from "./Door";
@@ -7,12 +7,12 @@ import { doorSkin, type DoorStatus } from "./doorSkin";
 import { CATCH_TIME } from "./gift/Gift";
 import { type GiftOrigin, type Slot, UnwrapStage } from "./gift/UnwrapStage";
 import { PanelHeader } from "./PanelHeader";
-import type { Season } from "./season";
+import type { GetNow, Season } from "./season";
 import { useStored } from "./storage";
 
 interface CalendarDialogProps {
   title: string;
-  now: Date;
+  getNow?: GetNow;
   season: Season;
   origin: GiftOrigin;
   skipIntro: boolean;
@@ -23,7 +23,7 @@ interface CalendarDialogProps {
 const NO_DAYS: number[] = [];
 
 export function CalendarDialog(props: CalendarDialogProps) {
-  const { title, now, season, origin, skipIntro, onSkipIntroChange, onClose } = props;
+  const { title, getNow, season, origin, skipIntro, onSkipIntroChange, onClose } = props;
   const reducedMotion = useReducedMotion();
   const isPresent = useIsPresent();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -46,9 +46,31 @@ export function CalendarDialog(props: CalendarDialogProps) {
     day > season.unlocked ? "locked" : day === season.today ? "today" : "past";
   const isOpened = (day: number) => day <= season.unlocked && opened.includes(day);
 
-  useEffect(() => {
+  function measureDoors(): Slot[] {
+    return GIFTS.map((_, i) => {
+      const day = i + 1;
+      const status = statusOf(day);
+      const isToday = status === "today";
+      const rect = grid.current!.querySelector(`[data-day="${day}"]`)!.getBoundingClientRect();
+      return {
+        x: rect.x + rect.width / 2,
+        y: rect.y + rect.height / 2,
+        width: rect.width,
+        height: rect.height,
+        className: doorSkin(isOpened(day) ? "opened" : isToday ? "past" : status),
+        lightsUp: isToday && !isOpened(day),
+      };
+    });
+  }
+
+  const measure = useEffectEvent(() => setSlots(measureDoors()));
+  useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    // The doors have a size as soon as the dialog shows, even if they are still
+    // invisible. Reading it here gets the shards built before the first paint.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    measure();
     document.documentElement.style.overflow = "hidden";
     return () => {
       document.documentElement.style.overflow = "";
@@ -56,11 +78,16 @@ export function CalendarDialog(props: CalendarDialogProps) {
     };
   }, []);
 
-  function finishIntro() {
+  // Stable, so the memoised doors don't all render whenever something else changes.
+  const openDoor = useCallback((day: number) => setOpened((days) => [...days, day]), [setOpened]);
+  const refuse = useCallback(() => setNudge((n) => n + 1), []);
+
+  const startReveal = useCallback(() => setPhase("burst"), []);
+  const finishIntro = useCallback(() => {
     // Not while closing: unmounting the stage halfway through its exit animation
     // would leave the dialog waiting for it forever.
     if (isPresent) setPhase("ready");
-  }
+  }, [isPresent]);
 
   const onResize = useEffectEvent(finishIntro);
   useEffect(() => {
@@ -76,25 +103,6 @@ export function CalendarDialog(props: CalendarDialogProps) {
     const timer = setTimeout(() => setNudge(0), 2200);
     return () => clearTimeout(timer);
   }, [nudge]);
-
-  function burst() {
-    const doors = GIFTS.map((_, i) => {
-      const day = i + 1;
-      const status = statusOf(day);
-      const isToday = status === "today";
-      const rect = grid.current!.querySelector(`[data-day="${day}"]`)!.getBoundingClientRect();
-      return {
-        x: rect.x + rect.width / 2,
-        y: rect.y + rect.height / 2,
-        width: rect.width,
-        height: rect.height,
-        className: doorSkin(isOpened(day) ? "opened" : isToday ? "past" : status),
-        lightsUp: isToday && !isOpened(day),
-      };
-    });
-    setSlots(doors);
-    setPhase("burst");
-  }
 
   const appear = {
     initial: { opacity: 0, y: 8 },
@@ -144,6 +152,8 @@ export function CalendarDialog(props: CalendarDialogProps) {
       <motion.div
         className="fixed inset-0 overflow-x-hidden overflow-y-auto overscroll-contain"
         style={{ transformOrigin: mouth }}
+        // The shards are aimed at fixed spots, so scrolling skips to the end, like resizing.
+        onScroll={ready ? undefined : finishIntro}
         variants={{
           // Nothing to fade in while the gift is still the star.
           closed: hadIntro ? { opacity: 1 } : { opacity: 0, scaleX: 0.97, scaleY: 0.97 },
@@ -187,7 +197,12 @@ export function CalendarDialog(props: CalendarDialogProps) {
               />
               <div ref={grid} className="relative advent-grid">
                 <motion.div {...appear} style={{ gridArea: "info" }}>
-                  <Countdown now={now} nextAt={season.nextAt} nudge={nudge > 0} showGift={ready} />
+                  <Countdown
+                    getNow={getNow}
+                    nextAt={season.nextAt}
+                    nudge={nudge > 0}
+                    showGift={ready}
+                  />
                 </motion.div>
                 {GIFTS.map((gift, i) => {
                   const day = i + 1;
@@ -208,8 +223,8 @@ export function CalendarDialog(props: CalendarDialogProps) {
                       visible={ready}
                       // Numbers ripple outward from today's door.
                       delay={0.05 + Math.abs(day - (season.today ?? 1)) * 0.018}
-                      onOpen={() => setOpened((days) => [...days, day])}
-                      onLocked={() => setNudge((n) => n + 1)}
+                      onOpen={openDoor}
+                      onLocked={refuse}
                     />
                   );
                 })}
@@ -225,7 +240,7 @@ export function CalendarDialog(props: CalendarDialogProps) {
           style={{ transformOrigin: mouth }}
           variants={{ open: { opacity: 1, scaleX: 1, scaleY: 1 }, collapsed }}
         >
-          <UnwrapStage origin={origin} slots={slots} onBurst={burst} onLanded={finishIntro} />
+          <UnwrapStage origin={origin} slots={slots} onBurst={startReveal} onLanded={finishIntro} />
         </motion.div>
       )}
     </motion.dialog>

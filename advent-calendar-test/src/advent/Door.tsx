@@ -1,6 +1,6 @@
 import { ArrowUpRight, Lock } from "lucide-react";
 import { motion, useAnimate, useReducedMotion } from "motion/react";
-import { useId, useRef, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
 import { type DayGift, HERO_DAY } from "./days";
 import { doorSkin, type DoorStatus } from "./doorSkin";
 import { Flurry, HeroDust } from "./Dust";
@@ -17,13 +17,13 @@ interface DoorProps {
   visible: boolean;
   /** Seconds to wait before the number fades in. */
   delay: number;
-  onOpen: () => void;
+  onOpen: (day: number) => void;
   onLocked: () => void;
 }
 
 type Leaf = "closed" | "melting" | "gone";
 
-export function Door(props: DoorProps) {
+export const Door = memo(function Door(props: DoorProps) {
   const { day, caption, gift, status, opened, visible, delay, onOpen, onLocked } = props;
   const hero = day === HERO_DAY;
   const reducedMotion = useReducedMotion();
@@ -50,7 +50,7 @@ export function Door(props: DoorProps) {
       const { offsetWidth: width, offsetHeight: height } = leaf.current;
       setMelt({ width, height });
     }
-    onOpen();
+    onOpen(day);
     // The button is about to go away, so hand focus to what is behind it.
     requestAnimationFrame(() => link.current?.focus({ preventScroll: true }));
   }
@@ -138,7 +138,7 @@ export function Door(props: DoorProps) {
       )}
     </div>
   );
-}
+});
 
 interface InsideProps {
   ref: React.Ref<HTMLAnchorElement>;

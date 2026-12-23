@@ -221,11 +221,18 @@ function InnerLight({ charge }: { charge: MotionValue<number> }) {
  * A CSS 3D gift box. Set `font-size` on a parent to size it (1em = box width)
  * and put `perspective` on that parent too.
  */
-export function GiftModel({ rig, hideBox = false }: { rig: GiftRig; hideBox?: boolean }) {
+export function GiftModel({
+  rig,
+  boxVisibility,
+}: {
+  rig: GiftRig;
+  /** Hides everything but the lid. */
+  boxVisibility?: MotionValue<"visible" | "hidden">;
+}) {
   return (
     <motion.div className="absolute transform-3d" style={{ rotateX: TILT, rotateY: rig.turn }}>
-      {!hideBox &&
-        WALLS.map((angle) => (
+      <motion.div className="absolute transform-3d" style={{ visibility: boxVisibility }}>
+        {WALLS.map((angle) => (
           <div
             key={angle}
             className="absolute transform-3d"
@@ -237,7 +244,8 @@ export function GiftModel({ rig, hideBox = false }: { rig: GiftRig; hideBox?: bo
             </Wall>
           </div>
         ))}
-      {!hideBox && <InnerLight charge={rig.charge} />}
+        <InnerLight charge={rig.charge} />
+      </motion.div>
       <Lid rig={rig} />
     </motion.div>
   );
