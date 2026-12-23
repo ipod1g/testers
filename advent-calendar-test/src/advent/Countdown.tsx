@@ -1,0 +1,82 @@
+import { AnimatePresence, motion } from "motion/react";
+import { Gift } from "./gift/Gift";
+
+interface CountdownProps {
+  now: Date;
+  nextAt: Date | null;
+  /** The visitor just tried a locked door. */
+  nudge: boolean;
+  /** Hidden while the unwrapping gift is on screen. */
+  showGift: boolean;
+}
+
+export function Countdown({ now, nextAt, nudge, showGift }: CountdownProps) {
+  const label = nudge
+    ? "This door isn't open yet."
+    : nextAt
+      ? "Next door opens in"
+      : "Every door is open";
+
+  return (
+    <div className="flex size-full items-center justify-between overflow-hidden rounded-door bg-raised pl-4 shadow-raised">
+      <div>
+        <div className="relative h-[17px] text-[13px] text-muted" aria-live="polite">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.p
+              key={label}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+              className="leading-[17px] whitespace-nowrap"
+            >
+              {label}
+            </motion.p>
+          </AnimatePresence>
+        </div>
+        <div className="mt-1.5 flex items-baseline gap-[9px] text-[13px] text-muted">
+          {nextAt ? (
+            split(nextAt.getTime() - now.getTime()).map(([value, unit]) => (
+              <span key={unit}>
+                <span className="text-[28px] leading-none font-medium tracking-[-0.03em] text-paper tabular-nums">
+                  {String(value).padStart(2, "0")}
+                </span>
+                {unit}
+              </span>
+            ))
+          ) : (
+            <span className="text-[22px] leading-7 font-medium tracking-tight text-paper">
+              Merry Christmas
+            </span>
+          )}
+        </div>
+      </div>
+      <motion.div
+        className="mr-14"
+        initial={{ opacity: 0, scale: 0.7 }}
+        animate={showGift ? { opacity: 1, scale: 1 } : undefined}
+        transition={{ type: "spring", stiffness: 260, damping: 18 }}
+      >
+        <Gift size={34} />
+      </motion.div>
+    </div>
+  );
+}
+
+function split(ms: number): [number, string][] {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor(total / 3600) % 24;
+  const minutes = Math.floor(total / 60) % 60;
+  if (days > 0)
+    return [
+      [days, "d"],
+      [hours, "h"],
+      [minutes, "m"],
+    ];
+  return [
+    [hours, "h"],
+    [minutes, "m"],
+    [total % 60, "s"],
+  ];
+}

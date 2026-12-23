@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+@theme {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+
+  --color-well: #0b0b0c;
+  --color-card: #151517;
+  --color-raised: #1b1b1e;
+  --color-lift: #252528;
+  --color-paper: #fafafa;
+  --color-muted: #a4a4ab;
+  --color-line: rgb(255 255 255 / 0.075);
+
+  /* Change these to re-wrap the gift. */
+  --color-box: #dedce5;
+  --color-box-top: #e8e2f6;
+  --color-ribbon: #6d32e0;
+  --color-ribbon-light: #8b5cf6;
+  --color-ribbon-dark: #43159c;
+  --color-spark: #cbb6ff;
+
+  --radius-door: 11px;
+
+  --shadow-raised: inset 0 1px 0 var(--color-line), 0 1px 2px rgb(0 0 0 / 0.22);
+}
+
+@layer base {
+  :root {
+    @variant md {
+      --radius-door: 14px;
+    }
+  }
+  html {
+    background: var(--color-well);
+    color: var(--color-paper);
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ribbon-light);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * The bento layout. `info` is the countdown tile, `dN` is door N.
+ * Phones get five compact columns, so all 24 doors fit on one screen.
+ */
+@utility advent-grid {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: 70px;
+  grid-auto-rows: clamp(54px, (100dvh - 290px) / 6, 66px);
+  grid-template-areas:
+    "info info info info info"
+    "d1 d2 d2 d3 d4"
+    "d5 d6 d7 d8 d9"
+    "d10 d11 d12 d13 d14"
+    "d15 d16 d17 d17 d14"
+    "d18 d19 d20 d24 d24"
+    "d21 d22 d23 d24 d24";
+
+  @variant md {
+    gap: 6px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: clamp(72px, 12vh, 96px);
+    grid-template-areas:
+      "info info info d1 d2 d2 d3"
+      "d4 d5 d6 d7 d8 d9 d10"
+      "d11 d12 d13 d14 d14 d15 d16"
+      "d17 d17 d18 d19 d24 d24 d24"
+      "d20 d21 d22 d23 d24 d24 d24";
+  }
+}
