@@ -6,6 +6,12 @@ import { rand, randBetween } from "../random";
  */
 export const BASE = { size: 1, height: 0.7, y: 0.13 };
 export const LID = { size: 1.08, height: 0.26, y: -0.33 };
+/**
+ * The lid's top edges are cut off at 45 degrees. `light` is how brightly the lower and
+ * upper edge of that cut catch the light: 0 = like the sides, 1 = like the top. The
+ * blend between them is what makes a flat cut look soft.
+ */
+export const BEVEL = { cut: 0.045, light: [0.35, 0.9] };
 
 /** How far the camera looks down on the gift, in degrees. */
 export const TILT = -24;

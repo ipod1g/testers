@@ -172,7 +172,7 @@ export const UnwrapStage = memo(function UnwrapStage(props: UnwrapStageProps) {
         style={{ x: boxX, y: boxY, rotate: tilt, ...squashStyle }}
       >
         <div
-          className="absolute size-0 transform-3d"
+          className="absolute size-0"
           style={{ perspective: `${PERSPECTIVE}em`, perspectiveOrigin: "0 0" }}
         >
           <GiftModel rig={rig} boxVisibility={boxVisibility} />
